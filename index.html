@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Asset Entry Form</title>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.7/minified/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+</head>
+<body>
+
+<h2>Asset Entry Form</h2>
+
+<form id="assetForm">
+  <input type="text" id="username" placeholder="Name" required><br><br>
+  <input type="email" id="email" placeholder="Email" required><br><br>
+
+  <input type="text" id="serialTag" placeholder="Scan or type serial tag" required>
+  <button type="button" id="scanBarcode">Scan Barcode</button><br><br>
+
+  <label><input type="checkbox" name="items" value="Laptop"> Laptop</label>
+  <label><input type="checkbox" name="items" value="Charger"> Charger</label>
+  <label><input type="checkbox" name="items" value="Security Key"> Security Key</label>
+  <label><input type="checkbox" name="items" value="Mouse"> Mouse</label>
+  <label><input type="checkbox" name="items" value="Others"> Others</label><br><br>
+
+  <canvas id="signaturePad" width="400" height="150" style="border:1px solid #000;"></canvas>
+  <button type="button" id="clearSig">Clear Signature</button><br><br>
+
+  <button type="submit">Submit</button>
+</form>
+
+<div id="reader" style="width:300px;"></div>
+
+<script>
+const webAppUrl = "https://script.google.com/macros/s/AKfycbxSjfeu5zq2Aovw10lFmSnPlBYZnI1ORpsR16139sVMOTZPkFultR6MoZZjjg_Bgb6a/exec"; // Replace with Apps Script Web App URL
+
+// Signature Pad
+const canvas = document.getElementById('signaturePad');
+const signaturePad = new SignaturePad(canvas);
+document.getElementById('clearSig').onclick = () => signaturePad.clear();
+
+// Barcode Scan (camera)
+document.getElementById('scanBarcode').onclick = () => {
+  const html5QrCode = new Html5Qrcode("reader");
+  html5QrCode.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    (decodedText) => {
+      document.getElementById('serialTag').value = decodedText;
+      html5QrCode.stop();
+    }
+  ).catch(err => alert("Camera not accessible. Please type serial manually."));
+};
+
+// Form Submit
+document.getElementById('assetForm').onsubmit = async (e) => {
+  e.preventDefault();
+
+  if(signaturePad.isEmpty()){
+    alert("Signature required!");
+    return;
+  }
+
+  const items = Array.from(document.querySelectorAll('input[name="items"]:checked')).map(i=>i.value);
+  if(items.length == 0){ alert("Select at least one item"); return; }
+
+  const payload = {
+    username: document.getElementById('username').value,
+    email: document.getElementById('email').value,
+    serialTag: document.getElementById('serialTag').value,
+    items: items,
+    signature: signaturePad.toDataURL()
+  };
+
+  const res = await fetch(webAppUrl, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if(data.success){
+    alert("Asset saved! Asset Tag: " + data.assetTag);
+    document.getElementById('assetForm').reset();
+    signaturePad.clear();
+  } else {
+    alert(data.message);
+  }
+};
+</script>
+
+</body>
+</html>
